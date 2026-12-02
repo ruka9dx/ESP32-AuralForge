@@ -8,10 +8,10 @@ constexpr int IO_I2S_BCK = 26;
 constexpr int IO_I2S_LRCK = 25;
 constexpr int IO_I2S_DOUT = 19;
 
-constexpr int IO_MODE_BTN = 4;
 constexpr int IO_BTN_PLAY = 13;
-constexpr int IO_BTN_VOL_UP = 14;
-constexpr int IO_BTN_VOL_DOWN = 18;
+constexpr int IO_BTN_VOL_UP = 4;
+constexpr int IO_BTN_VOL_DOWN = 14;
+constexpr int IO_BTN_FX_NEXT = 18;
 constexpr int IO_BTN_FX_PREV = 23;
 constexpr int IO_ENC_A = 32;
 constexpr int IO_ENC_B = 33;
@@ -50,6 +50,7 @@ constexpr int COUNTS_PER_DETENT = 4;
 constexpr int ENC_DIR = -1;
 constexpr uint32_t DEBOUNCE_MS = 20;
 constexpr uint32_t LONG_PRESS_MS = 700;
+constexpr uint32_t ENCODER_DOUBLE_PRESS_MS = 400;
 constexpr int VOLUME_STEP = 6;
 
 // 強度は0.1%単位の整数で扱う (0〜1000 = 0.0〜100.0%)

@@ -25,7 +25,7 @@ volatile int pending_remote_volume = -1;
 Button btnPlay = {IO_BTN_PLAY, HIGH, HIGH, 0, 0, false};
 Button btnVolUp = {IO_BTN_VOL_UP, HIGH, HIGH, 0, 0, false};
 Button btnVolDown = {IO_BTN_VOL_DOWN, HIGH, HIGH, 0, 0, false};
-Button btnFxNext = {IO_MODE_BTN, HIGH, HIGH, 0, 0, false};
+Button btnFxNext = {IO_BTN_FX_NEXT, HIGH, HIGH, 0, 0, false};
 Button btnFxPrev = {IO_BTN_FX_PREV, HIGH, HIGH, 0, 0, false};
 Button btnEncSw = {IO_ENC_SW, HIGH, HIGH, 0, 0, false};
 
@@ -198,6 +198,8 @@ void loop() {
   static bool was_avrc_connected = false;
   static bool volume_restore_done = false;
   static uint32_t avrc_connected_at = 0;
+  static bool enc_press_pending = false;
+  static uint32_t enc_press_at = 0;
 
   bool is_connected = a2dp_sink.is_connected();
   bool is_avrc_connected = a2dp_sink.is_avrc_connected();
@@ -248,6 +250,7 @@ void loop() {
       now - btnFxPrev.pressed_at >= LONG_PRESS_MS) {
     multiEffect.setMultiMode(!multiEffect.isMultiMode());
     effect_combo_handled = true;
+    enc_press_pending = false;
     Serial.printf("Multi-effect mode: %s\n",
                   multiEffect.isMultiMode() ? "ON" : "OFF");
     updateDisplay();
@@ -261,21 +264,35 @@ void loop() {
   if (!effect_combo_handled) {
     if (fxNext == BTN_SHORT ||
         (fxNext == BTN_LONG && !bothFxButtonsPressed)) {
-      changeEffect(-1);
+      changeEffect(+1);
     }
     if (fxPrev == BTN_SHORT ||
         (fxPrev == BTN_LONG && !bothFxButtonsPressed)) {
-      changeEffect(+1);
+      changeEffect(-1);
     }
   }
 
   if (updateButton(btnEncSw, false) == BTN_SHORT) {
     if (multiEffect.isMultiMode()) {
-      multiEffect.resetMultiAmounts();
+      if (enc_press_pending &&
+          now - enc_press_at <= ENCODER_DOUBLE_PRESS_MS) {
+        multiEffect.resetMultiAmounts();
+        enc_press_pending = false;
+        updateDisplay();
+      } else {
+        enc_press_pending = true;
+        enc_press_at = now;
+      }
     } else {
-      multiEffect.setMode(FX_OFF);
-      multiEffect.resetAmounts();
+      multiEffect.resetAmount();
+      updateDisplay();
     }
+  }
+
+  if (enc_press_pending &&
+      now - enc_press_at >= ENCODER_DOUBLE_PRESS_MS) {
+    multiEffect.resetAmount();
+    enc_press_pending = false;
     updateDisplay();
   }
 
@@ -283,15 +300,15 @@ void loop() {
 
   BtnEvent up = updateButton(btnVolUp, true);
   if (up == BTN_SHORT)
-    changeVolume(-VOLUME_STEP);
+    changeVolume(+VOLUME_STEP);
   else if (up == BTN_LONG)
-    skipTrack(false);
+    skipTrack(true);
 
   BtnEvent down = updateButton(btnVolDown, true);
   if (down == BTN_SHORT)
-    changeVolume(+VOLUME_STEP);
+    changeVolume(-VOLUME_STEP);
   else if (down == BTN_LONG)
-    skipTrack(true);
+    skipTrack(false);
 
   int32_t diff = readEncoderSteps();
   if (diff != 0) {

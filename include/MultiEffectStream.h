@@ -13,6 +13,7 @@ class MultiEffectStream : public Print {
 
   void setMode(int m);
   void setAmount(int a);
+  void resetAmount();
   void resetAmounts();
   void setMultiMode(bool enabled);
   void resetMultiAmounts();
@@ -35,6 +36,8 @@ class MultiEffectStream : public Print {
     uint8_t lfo_div = 0;
     int32_t f_lp_l = 0;
     int32_t f_lp_r = 0;
+    int32_t f_lp2_l = 0;
+    int32_t f_lp2_r = 0;
     int32_t met_lp_l = 0;
     int32_t met_lp_r = 0;
     uint32_t trem_phase = 0;

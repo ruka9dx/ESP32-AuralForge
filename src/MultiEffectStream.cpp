@@ -20,6 +20,12 @@ inline uint32_t delayedIndex(uint32_t index, uint32_t delay, uint32_t length) {
   return index >= delay ? index - delay : index + length - delay;
 }
 
+inline int32_t softClip(int32_t v) {
+  if (v > 24000) return 24000 + (v - 24000) / 8;
+  if (v < -24000) return -24000 + (v + 24000) / 8;
+  return v;
+}
+
 }  // namespace
 
 MultiEffectStream::MultiEffectStream(Print &out_stream) : out(out_stream) {}
@@ -67,11 +73,24 @@ void MultiEffectStream::process(int32_t &l, int32_t &r, int m, int a,
   if (m == FX_REVERB) {
     int32_t dl = buf_l[buffer_mode][state.idx];
     int32_t dr = buf_r[buffer_mode][state.idx];
-    fx_l = bl + (dl >> 1);
-    fx_r = br + (dr >> 1);
+    int32_t mono = (dl + dr) >> 1;
+    int32_t difference = (dl - dr) >> 1;
+    int32_t reverb_mix = a <= FILTER_CENTER
+                             ? (int64_t)a * AMOUNT_MAX / FILTER_CENTER
+                             : AMOUNT_MAX;
+    int32_t width;
+    if (a <= FILTER_CENTER) {
+      width = 256 + ((int64_t)a * 512 / FILTER_CENTER);
+    } else {
+      width = 768 + ((int64_t)(a - FILTER_CENTER) * 256 /
+                     (AMOUNT_MAX - FILTER_CENTER));
+    }
+    fx_l = bl + (mono + ((difference * width) >> 10));
+    fx_r = br + (mono - ((difference * width) >> 10));
     buf_l[buffer_mode][state.idx] = clip16(bl + dl - (dl >> 2));
     buf_r[buffer_mode][state.idx] = clip16(br + dr - (dr >> 2));
     if (++state.idx == buf_len[buffer_mode]) state.idx = 0;
+    a = reverb_mix;
   } else if (m == FX_CHORUS) {
     state.lfo_div++;
     if (state.lfo_div >= 32) {
@@ -109,20 +128,33 @@ void MultiEffectStream::process(int32_t &l, int32_t &r, int m, int a,
       fx_r = right;
       state.f_lp_l = left * 256;
       state.f_lp_r = right * 256;
+      state.f_lp2_l = left * 256;
+      state.f_lp2_r = right * 256;
     } else {
       int32_t coef = filter_coef[a / 5];
       state.f_lp_l +=
           (int32_t)(((int64_t)(left * 256 - state.f_lp_l) * coef) >> 16);
       state.f_lp_r +=
           (int32_t)(((int64_t)(right * 256 - state.f_lp_r) * coef) >> 16);
-      int32_t lo_l = state.f_lp_l >> 8;
-      int32_t lo_r = state.f_lp_r >> 8;
+      state.f_lp2_l +=
+          (int32_t)(((int64_t)(state.f_lp_l - state.f_lp2_l) * coef) >> 16);
+      state.f_lp2_r +=
+          (int32_t)(((int64_t)(state.f_lp_r - state.f_lp2_r) * coef) >> 16);
+      int32_t lo_l = state.f_lp2_l >> 8;
+      int32_t lo_r = state.f_lp2_r >> 8;
       if (a < FILTER_CENTER) {
-        fx_l = lo_l;
-        fx_r = lo_r;
+        int32_t distance = FILTER_CENTER - a;
+        int32_t gain = 1024 + ((int64_t)distance * 512 / FILTER_CENTER);
+        fx_l = softClip((lo_l * gain) >> 10);
+        fx_r = softClip((lo_r * gain) >> 10);
       } else {
-        fx_l = left - lo_l;
-        fx_r = right - lo_r;
+        int32_t hi_l = left - lo_l;
+        int32_t hi_r = right - lo_r;
+        int32_t distance = a - FILTER_CENTER;
+        int32_t gain = 1024 + ((int64_t)distance * 512 /
+                                (AMOUNT_MAX - FILTER_CENTER));
+        fx_l = softClip((hi_l * gain) >> 10);
+        fx_r = softClip((hi_r * gain) >> 10);
       }
     }
     a = AMOUNT_MAX;
@@ -286,6 +318,16 @@ void MultiEffectStream::setAmount(int a) {
   }
 }
 
+void MultiEffectStream::resetAmount() {
+  int m = mode();
+  if (m == FX_FILTER) {
+    setAmount(FILTER_CENTER);
+  } else {
+    setAmount(0);
+  }
+  clear_request = true;
+}
+
 void MultiEffectStream::resetAmounts() {
   std_amount = 0;
   filter_amount = FILTER_CENTER;
@@ -300,7 +342,6 @@ void MultiEffectStream::setMultiMode(bool enabled) {
 void MultiEffectStream::resetMultiAmounts() {
   for (int m = FX_OFF; m < MODE_COUNT; ++m) multi_amounts[m] = 0;
   multi_amounts[FX_FILTER] = FILTER_CENTER;
-  selected_multi_mode = FX_REVERB;
   clear_request = true;
 }
 

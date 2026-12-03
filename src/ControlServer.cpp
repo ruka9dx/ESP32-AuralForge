@@ -274,7 +274,9 @@ void registerRoutes() {
 void initControlServer() {
   bool use_sta = WIFI_STA_SSID[0] != '\0';
   WiFi.mode(use_sta ? WIFI_AP_STA : WIFI_AP);
-  WiFi.softAP(WIFI_AP_SSID, WIFI_AP_PASSWORD);
+  if (!WiFi.softAP(WIFI_AP_SSID, WIFI_AP_PASSWORD)) {
+    Serial.println("[WebUI] softAP FAILED (Wi-Fi driver not started?)");
+  }
   WiFi.setSleep(false);  // A2DP との共存のため省電力を切る
   if (use_sta) {
     WiFi.begin(WIFI_STA_SSID, WIFI_STA_PASSWORD);

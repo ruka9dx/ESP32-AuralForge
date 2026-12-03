@@ -165,6 +165,10 @@ void setup() {
   delay(1000);
   Serial.println("=========================================");
 
+  // Wi-Fi は Bluetooth より先に初期化する。A2DP 開始後は内部 RAM が
+  // 減って Wi-Fi ドライバのタスク生成に失敗するため (実機で確認)。
+  initControlServer();
+
   loadVolume();
 
   initDisplay();
@@ -193,8 +197,6 @@ void setup() {
   a2dp_sink.set_avrc_metadata_callback(onMetadata);
 
   a2dp_sink.start("ESP32-MultiEffect", true);
-
-  initControlServer();
 
   resetTitle();
   clearScreen();

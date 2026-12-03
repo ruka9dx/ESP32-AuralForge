@@ -1,7 +1,6 @@
 #include "ControlServer.h"
 
 #include <ESPmDNS.h>
-#include <Network.h>  // Arduino-ESP32 3.x の WiFi が依存する (LDF に拾わせるため明示)
 #include <Preferences.h>
 #include <WebServer.h>
 #include <WiFi.h>

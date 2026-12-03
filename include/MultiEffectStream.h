@@ -13,6 +13,8 @@ class MultiEffectStream : public Print {
 
   void setMode(int m);
   void setAmount(int a);
+  void toggleReverbParameter();
+  bool isReverbDecaySelected();
   void resetAmount();
   void resetAmounts();
   void setMultiMode(bool enabled);
@@ -66,6 +68,9 @@ class MultiEffectStream : public Print {
   volatile int mode_value = 0;
   volatile int std_amount = 0;
   volatile int filter_amount = FILTER_CENTER;
+  volatile int reverb_mix_amount = 0;
+  volatile int reverb_decay_amount = REVERB_DECAY_DEFAULT;
+  volatile bool reverb_decay_selected = false;
   volatile bool multi_mode = false;
   bool multi_mode_available = true;
   int selected_multi_mode = FX_REVERB;

@@ -272,7 +272,11 @@ void loop() {
     }
   }
 
-  if (updateButton(btnEncSw, false) == BTN_SHORT) {
+  BtnEvent encoderButton = updateButton(btnEncSw, true);
+  if (encoderButton == BTN_LONG && multiEffect.mode() == FX_REVERB) {
+    multiEffect.toggleReverbParameter();
+    updateDisplay();
+  } else if (encoderButton == BTN_SHORT) {
     if (multiEffect.isMultiMode()) {
       if (enc_press_pending &&
           now - enc_press_at <= ENCODER_DOUBLE_PRESS_MS) {

@@ -63,12 +63,26 @@ void queueTitle(const char *ascii_title) {
 void updateDisplay() {
   char line[LCD_COLS + 1];
   int amt = multiEffect.amount();
-  snprintf(line, sizeof(line), "%-10s%3d.%d%%", MODE_NAMES[multiEffect.mode()],
-           amt / 10, amt % 10);
+  int mode = multiEffect.mode();
+  if (mode == FX_REVERB) {
+    const char *parameter =
+        multiEffect.isReverbDecaySelected() ? "REV DECAY" : "REV MIX";
+    snprintf(line, sizeof(line), "%-10s%3d.%d%%", parameter, amt / 10,
+             amt % 10);
+  } else {
+    snprintf(line, sizeof(line), "%-10s%3d.%d%%", MODE_NAMES[mode], amt / 10,
+             amt % 10);
+  }
+  size_t line_length = strlen(line);
+  while (line_length < LCD_COLS) line[line_length++] = ' ';
+  line[LCD_COLS] = 0;
   lcd.setCursor(0, 1);
   lcd.print(line);
 
-  Serial.printf("Effect: %s | Intensity: %d.%d%%\n", MODE_NAMES[multiEffect.mode()],
+  Serial.printf("Effect: %s | %s: %d.%d%%\n", MODE_NAMES[mode],
+                mode == FX_REVERB
+                    ? (multiEffect.isReverbDecaySelected() ? "Decay" : "Mix")
+                    : "Intensity",
                 amt / 10, amt % 10);
 }
 

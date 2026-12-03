@@ -58,6 +58,9 @@ constexpr int AMOUNT_MAX = 1000;
 constexpr int AMOUNT_STEP = 25;     // エンコーダ1ノッチ = 2.5%
 constexpr int FILTER_CENTER = 500;  // Filterの中央 (50.0%)
 
+constexpr int REVERB_DECAY_DEFAULT = 600;
+constexpr int REVERB_MAX_FEEDBACK_Q10 = 922;  // 約90%
+
 constexpr uint32_t DELAY_LEN = 16384;
 constexpr uint32_t ECHO_LEN = 12000;  // 約270ms
 constexpr uint32_t METAL_LEN = 120;   // Metallicの遅延 (約2.7ms。長くすると共鳴音が低くなる)

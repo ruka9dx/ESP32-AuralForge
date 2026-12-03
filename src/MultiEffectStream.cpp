@@ -75,22 +75,16 @@ void MultiEffectStream::process(int32_t &l, int32_t &r, int m, int a,
     int32_t dr = buf_r[buffer_mode][state.idx];
     int32_t mono = (dl + dr) >> 1;
     int32_t difference = (dl - dr) >> 1;
-    int32_t reverb_mix = a <= FILTER_CENTER
-                             ? (int64_t)a * AMOUNT_MAX / FILTER_CENTER
-                             : AMOUNT_MAX;
-    int32_t width;
-    if (a <= FILTER_CENTER) {
-      width = 256 + ((int64_t)a * 512 / FILTER_CENTER);
-    } else {
-      width = 768 + ((int64_t)(a - FILTER_CENTER) * 256 /
-                     (AMOUNT_MAX - FILTER_CENTER));
-    }
-    fx_l = bl + (mono + ((difference * width) >> 10));
-    fx_r = br + (mono - ((difference * width) >> 10));
-    buf_l[buffer_mode][state.idx] = clip16(bl + dl - (dl >> 2));
-    buf_r[buffer_mode][state.idx] = clip16(br + dr - (dr >> 2));
+    constexpr int32_t width = 768;
+    int32_t feedback =
+        (int64_t)reverb_decay_amount * REVERB_MAX_FEEDBACK_Q10 / AMOUNT_MAX;
+    fx_l = mono + ((difference * width) >> 10);
+    fx_r = mono - ((difference * width) >> 10);
+    buf_l[buffer_mode][state.idx] =
+        clip16(bl + ((int64_t)dl * feedback >> 10));
+    buf_r[buffer_mode][state.idx] =
+        clip16(br + ((int64_t)dr * feedback >> 10));
     if (++state.idx == buf_len[buffer_mode]) state.idx = 0;
-    a = reverb_mix;
   } else if (m == FX_CHORUS) {
     state.lfo_div++;
     if (state.lfo_div >= 32) {
@@ -309,7 +303,11 @@ void MultiEffectStream::setAmount(int a) {
   if (a < 0) a = 0;
   if (a > AMOUNT_MAX) a = AMOUNT_MAX;
   int m = mode();
-  if (multi_mode) {
+  if (m == FX_REVERB && reverb_decay_selected) {
+    reverb_decay_amount = a;
+  } else if (m == FX_REVERB && !multi_mode) {
+    reverb_mix_amount = a;
+  } else if (multi_mode) {
     multi_amounts[m] = a;
   } else if (m == FX_FILTER) {
     filter_amount = a;
@@ -318,9 +316,19 @@ void MultiEffectStream::setAmount(int a) {
   }
 }
 
+void MultiEffectStream::toggleReverbParameter() {
+  reverb_decay_selected = !reverb_decay_selected;
+}
+
+bool MultiEffectStream::isReverbDecaySelected() {
+  return reverb_decay_selected;
+}
+
 void MultiEffectStream::resetAmount() {
   int m = mode();
-  if (m == FX_FILTER) {
+  if (m == FX_REVERB && reverb_decay_selected) {
+    reverb_decay_amount = REVERB_DECAY_DEFAULT;
+  } else if (m == FX_FILTER) {
     setAmount(FILTER_CENTER);
   } else {
     setAmount(0);
@@ -331,6 +339,8 @@ void MultiEffectStream::resetAmount() {
 void MultiEffectStream::resetAmounts() {
   std_amount = 0;
   filter_amount = FILTER_CENTER;
+  reverb_mix_amount = 0;
+  reverb_decay_amount = REVERB_DECAY_DEFAULT;
 }
 
 void MultiEffectStream::setMultiMode(bool enabled) {
@@ -342,6 +352,7 @@ void MultiEffectStream::setMultiMode(bool enabled) {
 void MultiEffectStream::resetMultiAmounts() {
   for (int m = FX_OFF; m < MODE_COUNT; ++m) multi_amounts[m] = 0;
   multi_amounts[FX_FILTER] = FILTER_CENTER;
+  reverb_decay_amount = REVERB_DECAY_DEFAULT;
   clear_request = true;
 }
 
@@ -362,6 +373,10 @@ int MultiEffectStream::mode() {
 
 int MultiEffectStream::amount() {
   int m = mode();
+  if (m == FX_REVERB) {
+    if (reverb_decay_selected) return reverb_decay_amount;
+    return multi_mode ? multi_amounts[m] : reverb_mix_amount;
+  }
   if (multi_mode) return multi_amounts[m];
   return m == FX_FILTER ? filter_amount : std_amount;
 }
@@ -401,6 +416,7 @@ size_t MultiEffectStream::write(const uint8_t *data, size_t size) {
         }
       } else {
         int a = current_mode == FX_FILTER ? filter_amount : std_amount;
+        if (current_mode == FX_REVERB) a = reverb_mix_amount;
         process(l, r, current_mode, a, false);
       }
       tmp[k * 2] = clip16(l);

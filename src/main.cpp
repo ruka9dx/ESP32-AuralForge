@@ -165,6 +165,8 @@ void setup() {
   delay(1000);
   Serial.println("=========================================");
 
+  initControlServer();
+
   loadVolume();
 
   initDisplay();
@@ -193,8 +195,6 @@ void setup() {
   a2dp_sink.set_avrc_metadata_callback(onMetadata);
 
   a2dp_sink.start("ESP32-MultiEffect", true);
-
-  initControlServer();
 
   resetTitle();
   clearScreen();

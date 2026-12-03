@@ -28,7 +28,7 @@ constexpr int LCD_ROWS = 2;
 constexpr const char *WIFI_STA_SSID = "";
 constexpr const char *WIFI_STA_PASSWORD = "";
 // AP: ESP32 自体がアクセスポイントになる。パスワードは必ず変更すること。
-constexpr const char *WIFI_AP_SSID = "";
+constexpr const char *WIFI_AP_SSID = "AuralForge";
 constexpr const char *WIFI_AP_PASSWORD = "auralforge";
 constexpr const char *WEBUI_HOSTNAME = "auralforge";  // http://auralforge.local
 constexpr uint32_t WIFI_STA_TIMEOUT_MS = 12000;

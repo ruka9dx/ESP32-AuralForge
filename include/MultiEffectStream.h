@@ -26,6 +26,22 @@ class MultiEffectStream : public Print {
   int mode();
   int amount();
 
+  // --- Web UI 用の明示的なアクセサ (既存の操作系とは独立に値を読み書きする) ---
+  int rawMode();                    // マルチモードでも単体モード側の選択を返す
+  int multiSelectedEffect();        // マルチモードで調整対象のエフェクト
+  void setMultiSelectedEffect(int m);
+  int stdAmount();
+  void setStdAmount(int a);
+  int filterAmount();
+  void setFilterAmount(int a);
+  int reverbMixAmount();
+  void setReverbMixAmount(int a);
+  int reverbDecayAmount();
+  void setReverbDecayAmount(int a);
+  void setReverbDecaySelected(bool selected);
+  int multiAmount(int m);
+  void setMultiAmount(int m, int a);
+
   size_t write(uint8_t d) override;
   size_t write(const uint8_t *data, size_t size) override;
 

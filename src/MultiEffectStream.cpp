@@ -371,6 +371,60 @@ int MultiEffectStream::mode() {
   return multi_mode ? selected_multi_mode : mode_value;
 }
 
+// --- Web UI 用の明示的なアクセサ ---
+namespace {
+inline int clampAmount(int a) {
+  if (a < 0) return 0;
+  if (a > AMOUNT_MAX) return AMOUNT_MAX;
+  return a;
+}
+}  // namespace
+
+int MultiEffectStream::rawMode() { return mode_value; }
+
+int MultiEffectStream::multiSelectedEffect() { return selected_multi_mode; }
+
+void MultiEffectStream::setMultiSelectedEffect(int m) {
+  if (m < FX_REVERB || m >= MODE_COUNT) return;
+  selected_multi_mode = m;
+}
+
+int MultiEffectStream::stdAmount() { return std_amount; }
+
+void MultiEffectStream::setStdAmount(int a) { std_amount = clampAmount(a); }
+
+int MultiEffectStream::filterAmount() { return filter_amount; }
+
+void MultiEffectStream::setFilterAmount(int a) {
+  filter_amount = clampAmount(a);
+}
+
+int MultiEffectStream::reverbMixAmount() { return reverb_mix_amount; }
+
+void MultiEffectStream::setReverbMixAmount(int a) {
+  reverb_mix_amount = clampAmount(a);
+}
+
+int MultiEffectStream::reverbDecayAmount() { return reverb_decay_amount; }
+
+void MultiEffectStream::setReverbDecayAmount(int a) {
+  reverb_decay_amount = clampAmount(a);
+}
+
+void MultiEffectStream::setReverbDecaySelected(bool selected) {
+  reverb_decay_selected = selected;
+}
+
+int MultiEffectStream::multiAmount(int m) {
+  if (m < FX_OFF || m >= MODE_COUNT) return 0;
+  return multi_amounts[m];
+}
+
+void MultiEffectStream::setMultiAmount(int m, int a) {
+  if (m < FX_OFF || m >= MODE_COUNT) return;
+  multi_amounts[m] = clampAmount(a);
+}
+
 int MultiEffectStream::amount() {
   int m = mode();
   if (m == FX_REVERB) {

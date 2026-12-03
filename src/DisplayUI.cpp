@@ -51,6 +51,12 @@ void resetTitle() {
   scroll_last_step = millis();
 }
 
+void copyCurrentTitle(char *out, size_t out_size) {
+  if (out_size == 0) return;
+  strncpy(out, title, out_size - 1);
+  out[out_size - 1] = 0;
+}
+
 void queueTitle(const char *ascii_title) {
   portENTER_CRITICAL(&titleMux);
   strncpy(pending_title, ascii_title, sizeof(pending_title) - 1);

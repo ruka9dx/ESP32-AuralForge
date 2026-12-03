@@ -3,6 +3,7 @@
 #include <Preferences.h>
 
 #include "App.h"
+#include "ControlServer.h"
 #include "Controls.h"
 #include "DisplayUI.h"
 #include "config.h"
@@ -113,6 +114,14 @@ void changeVolume(int delta) {
   Serial.printf("Volume: %d/127\n", v);
 }
 
+void setVolumeAbsolute(int volume) {
+  if (volume < 0) volume = 0;
+  if (volume > 127) volume = 127;
+  a2dp_sink.set_volume((uint8_t)volume);
+  saveVolume((uint8_t)volume);
+  Serial.printf("Volume: %d/127\n", volume);
+}
+
 void togglePlayPause() {
   if (!a2dp_sink.is_connected()) {
     Serial.println("Play/Pause ignored: no Bluetooth device connected");
@@ -185,6 +194,8 @@ void setup() {
 
   a2dp_sink.start("ESP32-MultiEffect", true);
 
+  initControlServer();
+
   resetTitle();
   clearScreen();
   updateTopLine(a2dp_sink.is_connected());
@@ -193,6 +204,8 @@ void setup() {
 }
 
 void loop() {
+  handleControlServer();
+
   static bool was_connected = false;
   static bool effect_combo_handled = false;
   static bool was_avrc_connected = false;

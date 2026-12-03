@@ -22,6 +22,17 @@ constexpr uint8_t LCD_I2C_ADDR = 0x27;
 constexpr int LCD_COLS = 16;
 constexpr int LCD_ROWS = 2;
 
+// --- Wi-Fi / Web UI 設定 ---
+// STA: 自宅などのWi-Fiに参加する場合は SSID とパスワードを記入する。
+// 空欄のまま、または接続に失敗した場合は AP モードで起動する。
+constexpr const char *WIFI_STA_SSID = "";
+constexpr const char *WIFI_STA_PASSWORD = "";
+// AP: ESP32 自体がアクセスポイントになる。パスワードは必ず変更すること。
+constexpr const char *WIFI_AP_SSID = "AuralForge";
+constexpr const char *WIFI_AP_PASSWORD = "auralforge";
+constexpr const char *WEBUI_HOSTNAME = "auralforge";  // http://auralforge.local
+constexpr uint32_t WIFI_STA_TIMEOUT_MS = 12000;
+
 // --- 曲名スクロール設定 ---
 constexpr uint32_t SCROLL_STEP_MS = 350;    // 1文字ずれる間隔
 constexpr uint32_t SCROLL_PAUSE_MS = 1200;  // 端で止まる時間

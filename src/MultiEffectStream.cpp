@@ -248,9 +248,9 @@ bool MultiEffectStream::begin() {
   buildFilterTable();
   buf_len[FX_REVERB] = DELAY_LEN;
   buf_l[FX_REVERB] = (int16_t *)heap_caps_calloc(
-      DELAY_LEN, sizeof(int16_t), MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
+      DELAY_LEN, sizeof(int16_t), MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
   buf_r[FX_REVERB] = (int16_t *)heap_caps_calloc(
-      DELAY_LEN, sizeof(int16_t), MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
+      DELAY_LEN, sizeof(int16_t), MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
   if (buf_l[FX_REVERB] == nullptr || buf_r[FX_REVERB] == nullptr) {
     Serial.println("[MultiEffectStream] base delay buffer allocation failed");
     if (buf_l[FX_REVERB] != nullptr) heap_caps_free(buf_l[FX_REVERB]);

@@ -18,12 +18,10 @@ USB データ接続は不要なので、外部電源で駆動している場合�
 | `firmware/include/App.h` / `firmware/src/main.cpp` | `setVolumeAbsolute()` 追加、`initControlServer()` / `handleControlServer()` の呼び出しを追加 |
 | `firmware/include/DisplayUI.h` / `firmware/src/DisplayUI.cpp` | `copyCurrentTitle()` を追加 (状態表示用) |
 
-platformio.ini は2点だけ変更:
-- `lib_deps` にコア付属ライブラリ (WiFi / Networking / WebServer / ESPmDNS /
+platformio.ini は1点だけ変更:
+- `lib_deps` にコア付属ライブラリ (WiFi / WebServer / ESPmDNS /
   Preferences) を明示追加。外部からの新規インストールはなし
-- `build_flags` に Networking の include パスを1行追加。Arduino-ESP32 4.x の
-  WiFi は Network.h に依存するが、library.properties に depends 宣言がなく
-  LDF が WiFi 自体のコンパイルへパスを通さないための回避策
+  (対象環境: PlatformIO platform-espressif32 6.10.0 / Arduino-ESP32 2.0.17)
 
 ## 使い方
 

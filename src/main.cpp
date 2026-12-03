@@ -165,8 +165,6 @@ void setup() {
   delay(1000);
   Serial.println("=========================================");
 
-  initControlServer();
-
   loadVolume();
 
   initDisplay();
@@ -204,7 +202,7 @@ void setup() {
 }
 
 void loop() {
-  handleControlServer();
+  handleSerialControl();
 
   static bool was_connected = false;
   static bool effect_combo_handled = false;

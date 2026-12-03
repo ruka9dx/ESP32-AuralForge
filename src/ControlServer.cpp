@@ -5,6 +5,7 @@
 #include <WebServer.h>
 #include <WiFi.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include "App.h"
@@ -21,9 +22,13 @@ namespace {
 
 WebServer server(80);
 bool server_started = false;
-uint32_t last_sta_retry = 0;
+bool server_initialization_pending = false;
 
 constexpr int PRESET_SLOTS = 4;
+constexpr size_t SERIAL_COMMAND_BUFFER_SIZE = 128;
+char serial_command_buffer[SERIAL_COMMAND_BUFFER_SIZE];
+size_t serial_command_length = 0;
+bool serial_command_overflow = false;
 
 struct PresetData {
   uint8_t used;
@@ -62,14 +67,11 @@ void jsonEscape(const char *in, char *out, size_t out_size) {
   out[o] = 0;
 }
 
-void sendState() {
+void buildStateJson(char *body, size_t body_size) {
   char title_raw[65];
   copyCurrentTitle(title_raw, sizeof(title_raw));
   char title[160];
   jsonEscape(title_raw, title, sizeof(title));
-
-  bool sta_connected = WiFi.status() == WL_CONNECTED;
-  IPAddress ip = sta_connected ? WiFi.localIP() : WiFi.softAPIP();
 
   char multi_amounts[160];
   size_t o = 0;
@@ -85,8 +87,7 @@ void sendState() {
                   presetExists(s) ? "true" : "false");
   }
 
-  char body[1024];
-  snprintf(body, sizeof(body),
+  snprintf(body, body_size,
            "{"
            "\"bt\":%s,\"playing\":%s,\"title\":\"%s\",\"volume\":%d,"
            "\"multi\":%s,\"multiAvailable\":%s,"
@@ -107,8 +108,12 @@ void sendState() {
            multiEffect.stdAmount(), multiEffect.filterAmount(),
            multiEffect.reverbMixAmount(), multiEffect.reverbDecayAmount(),
            multiEffect.isReverbDecaySelected() ? "true" : "false",
-           multi_amounts, presets, sta_connected ? "AP+STA" : "AP",
-           ip.toString().c_str());
+           multi_amounts, presets, "USB Serial", "");
+}
+
+void sendState() {
+  char body[1024];
+  buildStateJson(body, sizeof(body));
   server.send(200, "application/json", body);
 }
 
@@ -117,44 +122,77 @@ int argInt(const char *name, int fallback) {
   return server.arg(name).toInt();
 }
 
-void handleSet() {
-  String target = server.arg("target");
-  int v = argInt("v", 0);
-  if (target == "std") {
-    multiEffect.setStdAmount(v);
-  } else if (target == "filter") {
-    multiEffect.setFilterAmount(v);
-  } else if (target == "revmix") {
-    multiEffect.setReverbMixAmount(v);
-  } else if (target == "revdecay") {
-    multiEffect.setReverbDecayAmount(v);
-  } else if (target == "multi") {
-    multiEffect.setMultiAmount(argInt("m", FX_OFF), v);
-  }
-  updateDisplay();
-  sendState();
+bool parseIntInRange(const char *text, int min_value, int max_value,
+                     int &value) {
+  if (text == nullptr || *text == 0) return false;
+  char *end = nullptr;
+  long parsed = strtol(text, &end, 10);
+  if (*end != 0 || parsed < min_value || parsed > max_value) return false;
+  value = (int)parsed;
+  return true;
 }
 
-void handleMode() {
-  int m = argInt("m", FX_OFF);
+void applyMode(int mode) {
   if (multiEffect.isMultiMode()) {
-    multiEffect.setMultiSelectedEffect(m);
+    multiEffect.setMultiSelectedEffect(mode);
   } else {
-    multiEffect.setMode(m);
+    multiEffect.setMode(mode);
   }
   updateDisplay();
-  sendState();
 }
 
-void handleMulti() {
-  multiEffect.setMultiMode(argInt("on", 0) != 0);
+bool applySet(const char *target, int value, int effect = FX_OFF) {
+  if (strcmp(target, "std") == 0) {
+    multiEffect.setStdAmount(value);
+  } else if (strcmp(target, "filter") == 0) {
+    multiEffect.setFilterAmount(value);
+  } else if (strcmp(target, "revmix") == 0) {
+    multiEffect.setReverbMixAmount(value);
+  } else if (strcmp(target, "revdecay") == 0) {
+    multiEffect.setReverbDecayAmount(value);
+  } else if (strcmp(target, "multi") == 0 && effect >= FX_OFF &&
+             effect < MODE_COUNT) {
+    multiEffect.setMultiAmount(effect, value);
+  } else {
+    return false;
+  }
   updateDisplay();
-  sendState();
+  return true;
 }
 
-void handleReset() {
-  String scope = server.arg("scope");
-  if (scope == "all") {
+void applyMultiToggle(bool enabled) {
+  multiEffect.setMultiMode(enabled);
+  updateDisplay();
+}
+
+void applyVolume(int volume) { setVolumeAbsolute(volume); }
+
+bool applyTransport(const char *command) {
+  if (strcmp(command, "playpause") == 0) {
+    togglePlayPause();
+  } else if (strcmp(command, "play") == 0 ||
+             strcmp(command, "pause") == 0) {
+    if (!a2dp_sink.is_connected()) {
+      Serial.println("Transport ignored: no Bluetooth device connected");
+    } else if (!a2dp_sink.is_avrc_connected()) {
+      Serial.println("Transport unavailable: AVRCP is not connected");
+    } else if (strcmp(command, "play") == 0) {
+      a2dp_sink.play();
+    } else {
+      a2dp_sink.pause();
+    }
+  } else if (strcmp(command, "next") == 0) {
+    skipTrack(true);
+  } else if (strcmp(command, "prev") == 0) {
+    skipTrack(false);
+  } else {
+    return false;
+  }
+  return true;
+}
+
+void applyReset(bool all) {
+  if (all) {
     if (multiEffect.isMultiMode())
       multiEffect.resetMultiAmounts();
     else
@@ -163,22 +201,38 @@ void handleReset() {
     multiEffect.resetAmount();
   }
   updateDisplay();
+}
+
+void handleSet() {
+  String target = server.arg("target");
+  applySet(target.c_str(), argInt("v", 0), argInt("m", FX_OFF));
+  sendState();
+}
+
+void handleMode() {
+  applyMode(argInt("m", FX_OFF));
+  sendState();
+}
+
+void handleMulti() {
+  applyMultiToggle(argInt("on", 0) != 0);
+  sendState();
+}
+
+void handleReset() {
+  String scope = server.arg("scope");
+  applyReset(scope == "all");
   sendState();
 }
 
 void handleVolume() {
-  setVolumeAbsolute(argInt("v", 0));
+  applyVolume(argInt("v", 0));
   sendState();
 }
 
 void handleTransport() {
   String cmd = server.arg("cmd");
-  if (cmd == "playpause")
-    togglePlayPause();
-  else if (cmd == "next")
-    skipTrack(true);
-  else if (cmd == "prev")
-    skipTrack(false);
+  applyTransport(cmd.c_str());
   sendState();
 }
 
@@ -192,38 +246,38 @@ bool loadPreset(int slot, PresetData &data) {
   return n == sizeof(data) && data.used;
 }
 
-void handlePresetSave() {
-  int slot = argInt("slot", -1);
-  if (slot < 0 || slot >= PRESET_SLOTS) {
-    sendState();
-    return;
-  }
-  PresetData data = {};
-  data.used = 1;
-  data.mode = (uint8_t)multiEffect.rawMode();
-  data.multi = multiEffect.isMultiMode() ? 1 : 0;
-  data.std_amount = (int16_t)multiEffect.stdAmount();
-  data.filter_amount = (int16_t)multiEffect.filterAmount();
-  data.rev_mix = (int16_t)multiEffect.reverbMixAmount();
-  data.rev_decay = (int16_t)multiEffect.reverbDecayAmount();
-  for (int m = 0; m < MODE_COUNT; m++)
-    data.multi_amounts[m] = (int16_t)multiEffect.multiAmount(m);
+bool applyPreset(const char *operation, int slot) {
+  if (slot < 0 || slot >= PRESET_SLOTS) return false;
 
-  Preferences prefs;
-  if (prefs.begin("auralforge", false)) {
-    char key[16];
-    snprintf(key, sizeof(key), "preset%d", slot);
-    prefs.putBytes(key, &data, sizeof(data));
+  char key[16];
+  snprintf(key, sizeof(key), "preset%d", slot);
+  if (strcmp(operation, "save") == 0) {
+    PresetData data = {};
+    data.used = 1;
+    data.mode = (uint8_t)multiEffect.rawMode();
+    data.multi = multiEffect.isMultiMode() ? 1 : 0;
+    data.std_amount = (int16_t)multiEffect.stdAmount();
+    data.filter_amount = (int16_t)multiEffect.filterAmount();
+    data.rev_mix = (int16_t)multiEffect.reverbMixAmount();
+    data.rev_decay = (int16_t)multiEffect.reverbDecayAmount();
+    for (int m = 0; m < MODE_COUNT; m++)
+      data.multi_amounts[m] = (int16_t)multiEffect.multiAmount(m);
+
+    Preferences prefs;
+    if (!prefs.begin("auralforge", false)) return false;
+    size_t written = prefs.putBytes(key, &data, sizeof(data));
     prefs.end();
-    Serial.printf("[WebUI] Preset %d saved\n", slot + 1);
+    if (written != sizeof(data)) {
+      Serial.println("[Control] Failed to save preset");
+      return false;
+    }
+    Serial.printf("[Control] Preset %d saved\n", slot + 1);
+    return true;
   }
-  sendState();
-}
 
-void handlePresetLoad() {
-  int slot = argInt("slot", -1);
-  PresetData data;
-  if (slot >= 0 && slot < PRESET_SLOTS && loadPreset(slot, data)) {
+  if (strcmp(operation, "load") == 0) {
+    PresetData data;
+    if (!loadPreset(slot, data)) return false;
     multiEffect.setStdAmount(data.std_amount);
     multiEffect.setFilterAmount(data.filter_amount);
     multiEffect.setReverbMixAmount(data.rev_mix);
@@ -233,23 +287,100 @@ void handlePresetLoad() {
     multiEffect.setMode(data.mode);
     multiEffect.setMultiMode(data.multi != 0);
     updateDisplay();
-    Serial.printf("[WebUI] Preset %d loaded\n", slot + 1);
+    Serial.printf("[Control] Preset %d loaded\n", slot + 1);
+    return true;
   }
+
+  if (strcmp(operation, "del") == 0) {
+    Preferences prefs;
+    if (!prefs.begin("auralforge", false)) return false;
+    prefs.remove(key);
+    prefs.end();
+    return true;
+  }
+
+  return false;
+}
+
+void handlePresetSave() {
+  applyPreset("save", argInt("slot", -1));
+  sendState();
+}
+
+void handlePresetLoad() {
+  applyPreset("load", argInt("slot", -1));
   sendState();
 }
 
 void handlePresetDelete() {
-  int slot = argInt("slot", -1);
-  if (slot >= 0 && slot < PRESET_SLOTS) {
-    Preferences prefs;
-    if (prefs.begin("auralforge", false)) {
-      char key[16];
-      snprintf(key, sizeof(key), "preset%d", slot);
-      prefs.remove(key);
-      prefs.end();
-    }
-  }
+  applyPreset("del", argInt("slot", -1));
   sendState();
+}
+
+void sendSerialState() {
+  char body[1024];
+  buildStateJson(body, sizeof(body));
+  Serial.println(body);
+}
+
+void processSerialCommand(char *line) {
+  char *tokens[4];
+  int token_count = 0;
+  for (char *token = strtok(line, " \t"); token != nullptr;
+       token = strtok(nullptr, " \t")) {
+    if (token_count == 4) return;
+    tokens[token_count++] = token;
+  }
+  if (token_count == 0) return;
+
+  bool handled = false;
+  int first_value = 0;
+  int second_value = 0;
+
+  if (token_count == 1 && strcmp(tokens[0], "state") == 0) {
+    sendSerialState();
+    return;
+  }
+
+  if (token_count == 2 && strcmp(tokens[0], "mode") == 0) {
+    if (strcmp(tokens[1], "single") == 0) {
+      applyMultiToggle(false);
+      handled = true;
+    } else if (strcmp(tokens[1], "multi") == 0) {
+      applyMultiToggle(true);
+      handled = true;
+    }
+  } else if (token_count == 3 && strcmp(tokens[0], "set") == 0 &&
+             parseIntInRange(tokens[2], 0, AMOUNT_MAX, first_value)) {
+    handled = applySet(tokens[1], first_value);
+  } else if (token_count == 3 && strcmp(tokens[0], "mset") == 0 &&
+             parseIntInRange(tokens[1], FX_OFF, MODE_COUNT - 1, first_value) &&
+             parseIntInRange(tokens[2], 0, AMOUNT_MAX, second_value)) {
+    handled = applySet("multi", second_value, first_value);
+  } else if (token_count == 2 && strcmp(tokens[0], "vol") == 0 &&
+             parseIntInRange(tokens[1], 0, 127, first_value)) {
+    applyVolume(first_value);
+    handled = true;
+  } else if (token_count == 2 && strcmp(tokens[0], "transport") == 0) {
+    handled = applyTransport(tokens[1]);
+  } else if (token_count == 2 && strcmp(tokens[0], "reset") == 0) {
+    if (strcmp(tokens[1], "cur") == 0) {
+      applyReset(false);
+      handled = true;
+    } else if (strcmp(tokens[1], "all") == 0) {
+      applyReset(true);
+      handled = true;
+    }
+  } else if (token_count == 3 && strcmp(tokens[0], "preset") == 0 &&
+             parseIntInRange(tokens[2], 0, PRESET_SLOTS - 1, first_value) &&
+             (strcmp(tokens[1], "save") == 0 ||
+              strcmp(tokens[1], "load") == 0 ||
+              strcmp(tokens[1], "del") == 0)) {
+    applyPreset(tokens[1], first_value);
+    handled = true;
+  }
+
+  if (handled) sendSerialState();
 }
 
 void registerRoutes() {
@@ -269,17 +400,32 @@ void registerRoutes() {
   server.onNotFound([]() { server.send(404, "text/plain", "not found"); });
 }
 
-}  // namespace
-
-void initControlServer() {
-  bool use_sta = WIFI_STA_SSID[0] != '\0';
-  WiFi.mode(use_sta ? WIFI_AP_STA : WIFI_AP);
+void startControlServer() {
+  WiFi.mode(WIFI_AP_STA);
   WiFi.softAP(WIFI_AP_SSID, WIFI_AP_PASSWORD);
-  WiFi.setSleep(false);  // A2DP との共存のため省電力を切る
-  if (use_sta) {
+  WiFi.setSleep(true);  // Bluetooth との共存に modem sleep が必要
+
+  if (WIFI_STA_SSID[0] != '\0') {
+    uint32_t started_at = millis();
     WiFi.begin(WIFI_STA_SSID, WIFI_STA_PASSWORD);
-    Serial.printf("[WebUI] STA: connecting to %s ...\n", WIFI_STA_SSID);
+    while (WiFi.status() != WL_CONNECTED &&
+           millis() - started_at < 10000) {
+      delay(250);
+    }
+
+    if (WiFi.status() == WL_CONNECTED) {
+      Serial.printf("[WebUI] STA connected: IP=%s\n",
+                    WiFi.localIP().toString().c_str());
+    } else {
+      WiFi.disconnect();
+      WiFi.mode(WIFI_AP);
+      Serial.println("[WebUI] STA not found, AP-only mode");
+    }
+  } else {
+    WiFi.mode(WIFI_AP);
+    Serial.println("[WebUI] STA not found, AP-only mode");
   }
+
   Serial.printf("[WebUI] AP: SSID=%s IP=%s\n", WIFI_AP_SSID,
                 WiFi.softAPIP().toString().c_str());
 
@@ -293,16 +439,40 @@ void initControlServer() {
   server_started = true;
 }
 
+}  // namespace
+
+void initControlServer() { server_initialization_pending = true; }
+
 void handleControlServer() {
+  if (server_initialization_pending) {
+    server_initialization_pending = false;
+    startControlServer();
+  }
   if (!server_started) return;
   server.handleClient();
+}
 
-  // STA が切れていたら定期的に再接続を試みる (AP は常時使える)
-  if (WIFI_STA_SSID[0] != '\0' && WiFi.status() != WL_CONNECTED) {
-    uint32_t now = millis();
-    if (now - last_sta_retry >= 30000) {
-      last_sta_retry = now;
-      WiFi.reconnect();
+void handleSerialControl() {
+  while (Serial.available() > 0) {
+    int input = Serial.read();
+    if (input < 0 || input == '\r') continue;
+
+    if (input == '\n') {
+      if (!serial_command_overflow && serial_command_length > 0) {
+        serial_command_buffer[serial_command_length] = 0;
+        processSerialCommand(serial_command_buffer);
+      }
+      serial_command_length = 0;
+      serial_command_overflow = false;
+      continue;
+    }
+
+    if (serial_command_overflow) continue;
+    if (serial_command_length + 1 < SERIAL_COMMAND_BUFFER_SIZE) {
+      serial_command_buffer[serial_command_length++] = (char)input;
+    } else {
+      serial_command_length = 0;
+      serial_command_overflow = true;
     }
   }
 }

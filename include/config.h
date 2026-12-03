@@ -23,13 +23,31 @@ constexpr int LCD_COLS = 16;
 constexpr int LCD_ROWS = 2;
 
 // --- Wi-Fi / Web UI 設定 ---
-// STA: 自宅などのWi-Fiに参加する場合は SSID とパスワードを記入する。
-// 空欄のまま、または接続に失敗した場合は AP モードで起動する。
-constexpr const char *WIFI_STA_SSID = "";
-constexpr const char *WIFI_STA_PASSWORD = "";
-// AP: ESP32 自体がアクセスポイントになる。パスワードは必ず変更すること。
+// パスワード類は include/wifi_secrets.h に書くこと (Git 管理外で、
+// GitHub には上がらない)。このリポジトリは公開のため、ここへ直接
+// 書いて push すると誰でも見られてしまう。
+// wifi_secrets.h.example をコピーして wifi_secrets.h を作り、
+// WIFI_STA_SSID_VALUE / WIFI_STA_PASSWORD_VALUE / WIFI_AP_PASSWORD_VALUE
+// の3つのマクロを定義する。ファイルが無い場合は下の初期値で動く。
+#if __has_include("wifi_secrets.h")
+#include "wifi_secrets.h"
+#endif
+#ifndef WIFI_STA_SSID_VALUE
+#define WIFI_STA_SSID_VALUE ""
+#endif
+#ifndef WIFI_STA_PASSWORD_VALUE
+#define WIFI_STA_PASSWORD_VALUE ""
+#endif
+#ifndef WIFI_AP_PASSWORD_VALUE
+#define WIFI_AP_PASSWORD_VALUE "auralforge"
+#endif
+// STA: 自宅などのWi-Fiに参加する場合は wifi_secrets.h に SSID と
+// パスワードを記入する。空欄のままの場合は AP モードのみで起動する。
+constexpr const char *WIFI_STA_SSID = WIFI_STA_SSID_VALUE;
+constexpr const char *WIFI_STA_PASSWORD = WIFI_STA_PASSWORD_VALUE;
+// AP: ESP32 自体がアクセスポイントになる。
 constexpr const char *WIFI_AP_SSID = "AuralForge";
-constexpr const char *WIFI_AP_PASSWORD = "auralforge";
+constexpr const char *WIFI_AP_PASSWORD = WIFI_AP_PASSWORD_VALUE;
 constexpr const char *WEBUI_HOSTNAME = "auralforge";  // http://auralforge.local
 constexpr uint32_t WIFI_STA_TIMEOUT_MS = 12000;
 

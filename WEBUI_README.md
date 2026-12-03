@@ -27,9 +27,12 @@ platformio.ini は2点だけ変更:
 
 ## 使い方
 
-1. `firmware/include/config.h` の Wi-Fi 設定を確認する
-   - 自宅 Wi-Fi に参加させたい場合は `WIFI_STA_SSID` / `WIFI_STA_PASSWORD` を記入
-   - `WIFI_AP_PASSWORD` は必ず変更する (初期値 `auralforge`)
+1. Wi-Fi のパスワード類を設定する
+   - `firmware/include/wifi_secrets.h.example` を `wifi_secrets.h` という
+     名前でコピーし、自宅 Wi-Fi の SSID / パスワードと AP パスワードを書く
+   - `wifi_secrets.h` は .gitignore で除外され **GitHub には上がらない**。
+     このリポジトリは公開なので、config.h など管理対象ファイルに
+     パスワードを直接書いて push すると誰でも見られてしまう
 2. いつも通りビルド・書き込みする (`pio run --target upload`)
 3. スマホ / PC を接続する
    - STA: 同じ Wi-Fi 上から `http://auralforge.local` (だめなら ESP32 の STA 側 IP)
@@ -68,6 +71,9 @@ platformio.ini は2点だけ変更:
 
 - **認証なし**。同じ Wi-Fi / AP に入れる人は誰でも操作できる。
   AP パスワードの変更は必須。学校で使う場合は特に
+- **パスワードは `wifi_secrets.h` にだけ書く**。リポジトリが公開のため、
+  config.h 等に書いて push すると漏れる。万一 push してしまったら、
+  履歴にも残るのでパスワード自体を変更すること
 - **A2DP + Wi-Fi 同時使用の影響は実機で要検証**。制御通信は軽いが、
   環境によっては音声に影響が出る可能性がある。まず短時間で試すこと
 - HTTP サーバーはコア付属の同期型 WebServer。loop() 内で処理するため、

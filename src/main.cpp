@@ -86,6 +86,7 @@ void onMetadata(uint8_t id, const uint8_t *text) {
   }
   tmp[n] = 0;
   queueTitle(tmp);
+  queueTitleUtf8(text);
   Serial.printf("[Playing] Title : %s\n", (const char *)text);
 }
 

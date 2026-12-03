@@ -12,18 +12,45 @@ LiquidCrystal_I2C lcd(LCD_I2C_ADDR, LCD_COLS, LCD_ROWS);
 
 namespace {
 
+constexpr size_t UTF8_TITLE_MAX_BYTES = 128;
+
 // --- 曲名 (Bluetoothタスクから受け取り、loop側で表示) ---
 portMUX_TYPE titleMux = portMUX_INITIALIZER_UNLOCKED;
 char pending_title[65];
 volatile bool title_pending = false;
+char pending_title_utf8[UTF8_TITLE_MAX_BYTES + 1];
+bool title_utf8_pending = false;
 
 char title[65] = "";
 bool title_valid = false;
+char title_utf8[UTF8_TITLE_MAX_BYTES + 1] = "";
 int scroll_off = 0;
 int scroll_dir = 1;
 uint32_t scroll_last_step = 0;
 uint32_t scroll_wait_until = 0;
 char last_top[LCD_COLS + 1];
+
+size_t completeUtf8Length(const uint8_t *text, size_t max_length) {
+  if (text == nullptr) return 0;
+
+  size_t length = 0;
+  while (length < max_length && text[length] != 0) length++;
+  if (length == 0) return 0;
+
+  size_t lead_index = length - 1;
+  while (lead_index > 0 && (text[lead_index] & 0xC0) == 0x80) lead_index--;
+
+  uint8_t lead = text[lead_index];
+  size_t sequence_length = 1;
+  if ((lead & 0xE0) == 0xC0)
+    sequence_length = 2;
+  else if ((lead & 0xF0) == 0xE0)
+    sequence_length = 3;
+  else if ((lead & 0xF8) == 0xF0)
+    sequence_length = 4;
+
+  return length - lead_index < sequence_length ? lead_index : length;
+}
 
 }  // namespace
 
@@ -43,7 +70,15 @@ void clearScreen() {
 }
 
 void resetTitle() {
+  portENTER_CRITICAL(&titleMux);
   title[0] = 0;
+  title_utf8[0] = 0;
+  pending_title[0] = 0;
+  pending_title_utf8[0] = 0;
+  title_pending = false;
+  title_utf8_pending = false;
+  portEXIT_CRITICAL(&titleMux);
+
   title_valid = false;
   scroll_off = 0;
   scroll_dir = 1;
@@ -53,8 +88,18 @@ void resetTitle() {
 
 void copyCurrentTitle(char *out, size_t out_size) {
   if (out_size == 0) return;
+  portENTER_CRITICAL(&titleMux);
   strncpy(out, title, out_size - 1);
   out[out_size - 1] = 0;
+  portEXIT_CRITICAL(&titleMux);
+}
+
+void copyCurrentTitleUtf8(char *out, size_t out_size) {
+  if (out_size == 0) return;
+  portENTER_CRITICAL(&titleMux);
+  strncpy(out, title_utf8, out_size - 1);
+  out[out_size - 1] = 0;
+  portEXIT_CRITICAL(&titleMux);
 }
 
 void queueTitle(const char *ascii_title) {
@@ -62,6 +107,15 @@ void queueTitle(const char *ascii_title) {
   strncpy(pending_title, ascii_title, sizeof(pending_title) - 1);
   pending_title[sizeof(pending_title) - 1] = 0;
   title_pending = true;
+  portEXIT_CRITICAL(&titleMux);
+}
+
+void queueTitleUtf8(const uint8_t *utf8_title) {
+  portENTER_CRITICAL(&titleMux);
+  size_t length = completeUtf8Length(utf8_title, UTF8_TITLE_MAX_BYTES);
+  if (length > 0) memcpy(pending_title_utf8, utf8_title, length);
+  pending_title_utf8[length] = 0;
+  title_utf8_pending = true;
   portEXIT_CRITICAL(&titleMux);
 }
 
@@ -97,12 +151,22 @@ void updateTopLine(bool bluetooth_connected) {
   uint32_t now = millis();
 
   // 新しい曲名が届いていたら取り込む
+  bool title_updated = false;
+  portENTER_CRITICAL(&titleMux);
   if (title_pending) {
-    portENTER_CRITICAL(&titleMux);
     strncpy(title, pending_title, sizeof(title) - 1);
     title[sizeof(title) - 1] = 0;
     title_pending = false;
-    portEXIT_CRITICAL(&titleMux);
+    title_updated = true;
+  }
+  if (title_utf8_pending) {
+    strncpy(title_utf8, pending_title_utf8, sizeof(title_utf8) - 1);
+    title_utf8[sizeof(title_utf8) - 1] = 0;
+    title_utf8_pending = false;
+  }
+  portEXIT_CRITICAL(&titleMux);
+
+  if (title_updated) {
     title_valid = title[0] != 0;
     scroll_off = 0;
     scroll_dir = 1;

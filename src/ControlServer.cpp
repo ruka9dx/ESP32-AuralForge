@@ -68,9 +68,9 @@ void jsonEscape(const char *in, char *out, size_t out_size) {
 }
 
 void buildStateJson(char *body, size_t body_size) {
-  char title_raw[65];
-  copyCurrentTitle(title_raw, sizeof(title_raw));
-  char title[160];
+  char title_raw[129];
+  copyCurrentTitleUtf8(title_raw, sizeof(title_raw));
+  char title[sizeof(title_raw) * 2];
   jsonEscape(title_raw, title, sizeof(title));
 
   char multi_amounts[160];

@@ -350,6 +350,10 @@ void processSerialCommand(char *line) {
       applyMultiToggle(true);
       handled = true;
     }
+  } else if (token_count == 2 && strcmp(tokens[0], "effect") == 0 &&
+             parseIntInRange(tokens[1], FX_OFF, MODE_COUNT - 1, first_value)) {
+    applyMode(first_value);
+    handled = true;
   } else if (token_count == 3 && strcmp(tokens[0], "set") == 0 &&
              parseIntInRange(tokens[2], 0, AMOUNT_MAX, first_value)) {
     handled = applySet(tokens[1], first_value);

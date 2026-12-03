@@ -5,68 +5,125 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>AuralForge コントロール (USBシリアル)</title>
 <style>
-  body { font-family: sans-serif; background: #111; color: #eee; margin: 16px; max-width: 560px; margin-inline: auto; }
-  h1 { font-size: 18px; margin: 4px 0 10px; }
+  :root {
+    --bg: #0c0e12; --card: #171a21; --card2: #1e222c; --border: #262b36;
+    --text: #e9ebf1; --muted: #9aa3b4; --accent: #ff9f43; --accent-dim: #8a5a24;
+    --ok: #35c26e; --radius: 14px;
+  }
+  * { box-sizing: border-box; }
+  body {
+    font-family: "Segoe UI", "Hiragino Kaku Gothic ProN", "Yu Gothic UI", sans-serif;
+    background: radial-gradient(1200px 600px at 50% -10%, #1b2030 0%, var(--bg) 55%);
+    color: var(--text); margin: 0; padding: 20px 14px 28px;
+  }
+  .wrap { max-width: 620px; margin-inline: auto; }
+  header { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 14px; }
+  h1 { font-size: 20px; margin: 0; letter-spacing: .04em; }
+  h1 .forge { color: var(--accent); }
+  .spacer { flex: 1; }
+  .pill {
+    display: inline-flex; align-items: center; gap: 7px; font-size: 12.5px; color: var(--muted);
+    background: var(--card); border: 1px solid var(--border); border-radius: 999px; padding: 6px 12px;
+  }
+  .pill .dot { width: 8px; height: 8px; border-radius: 50%; background: #555; }
+  .pill.live { color: var(--text); }
+  .pill.live .dot { background: var(--ok); box-shadow: 0 0 8px var(--ok); }
+  .card {
+    background: linear-gradient(180deg, var(--card2), var(--card));
+    border: 1px solid var(--border); border-radius: var(--radius);
+    padding: 14px 16px; margin-bottom: 12px; box-shadow: 0 6px 18px rgba(0,0,0,.35);
+  }
+  .card h2 {
+    font-size: 11.5px; text-transform: uppercase; letter-spacing: .14em;
+    color: var(--muted); margin: 0 0 10px; font-weight: 600;
+  }
   .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin: 8px 0; }
-  button { background: #2a2a2a; color: #eee; border: 1px solid #555; border-radius: 8px; padding: 8px 12px; font-size: 14px; cursor: pointer; }
-  button.on { background: #0a5; border-color: #0a5; color: #fff; }
-  button:disabled { opacity: .4; cursor: default; }
-  input[type=range] { flex: 1; min-width: 120px; }
-  .lbl { width: 92px; font-size: 13px; color: #bbb; }
-  .val { width: 52px; text-align: right; font-size: 13px; }
-  #status { font-size: 13px; color: #9c9; min-height: 18px; }
-  #title { font-size: 13px; color: #ccc; word-break: break-all; }
-  .sect { border-top: 1px solid #333; margin-top: 14px; padding-top: 10px; }
-  .sect h2 { font-size: 14px; margin: 0 0 6px; color: #aaa; }
-  #warn { color: #f99; font-size: 13px; display: none; }
+  button {
+    background: #232833; color: var(--text); border: 1px solid #313949; border-radius: 10px;
+    padding: 8px 14px; font-size: 14px; cursor: pointer; transition: background .15s, border-color .15s, transform .05s;
+  }
+  button:hover { background: #2b3242; }
+  button:active { transform: scale(.97); }
+  button.on { background: var(--accent); border-color: var(--accent); color: #201304; font-weight: 700; }
+  button:disabled { opacity: .35; cursor: default; transform: none; }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #201304; font-weight: 700; }
+  button.primary:disabled { background: #232833; border-color: #313949; color: var(--text); font-weight: 400; }
+  .transport { justify-content: center; gap: 10px; }
+  .transport button { font-size: 15px; padding: 10px 18px; border-radius: 12px; }
+  #btnPlay { min-width: 132px; background: var(--accent); border-color: var(--accent); color: #201304; font-weight: 700; }
+  #title {
+    text-align: center; font-size: 15px; min-height: 22px; margin: 2px 0 8px;
+    color: var(--text); word-break: break-all;
+  }
+  #title:empty::before { content: "—"; color: var(--muted); }
+  .seg { display: flex; background: #10131a; border: 1px solid var(--border); border-radius: 11px; padding: 3px; gap: 3px; }
+  .seg button { flex: 1; border: none; background: transparent; border-radius: 8px; padding: 8px 10px; }
+  .seg button.on { background: var(--accent); color: #201304; }
+  #chips { gap: 7px; margin-top: 10px; }
+  #chips button { border-radius: 999px; padding: 7px 13px; font-size: 13.5px; }
+  input[type=range] { flex: 1; min-width: 120px; accent-color: var(--accent); height: 26px; cursor: pointer; }
+  .lbl { width: 96px; font-size: 13px; color: var(--muted); flex-shrink: 0; }
+  .val { width: 56px; text-align: right; font-size: 13px; font-variant-numeric: tabular-nums; }
+  #warn { color: #ff8585; font-size: 13px; display: none; margin: 0 0 10px; }
+  .preset-name { width: 150px; font-size: 13.5px; color: var(--text); flex-shrink: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .preset-name.empty { color: var(--muted); }
+  footer { color: var(--muted); font-size: 12px; text-align: center; margin-top: 6px; line-height: 1.7; }
 </style>
 </head>
 <body>
-<h1>AuralForge コントロール</h1>
-<div class="row">
-  <button id="btnConn">接続</button>
-  <button id="btnDisc" disabled>切断</button>
-  <span id="status">未接続</span>
-</div>
-<p id="warn">このブラウザは Web Serial に対応していません。Windows の Chrome か Edge で開いてください。</p>
-<div id="title"></div>
+<div class="wrap">
+  <header>
+    <h1>Aural<span class="forge">Forge</span></h1>
+    <div class="spacer"></div>
+    <span class="pill" id="statusPill"><span class="dot"></span><span id="status">未接続</span></span>
+    <button id="btnConn" class="primary">接続</button>
+    <button id="btnDisc" disabled>切断</button>
+  </header>
+  <p id="warn">このブラウザは Web Serial に対応していません。Windows の Chrome か Edge で開いてください。</p>
 
-<div class="row">
-  <button data-tr="prev">⏮ 前へ</button>
-  <button id="btnPlay">▶ 再生</button>
-  <button data-tr="next">⏭ 次へ</button>
-</div>
-<div class="row"><span class="lbl">音量</span><input type="range" id="vol" min="0" max="100" value="0"><span class="val" id="volV"></span></div>
+  <section class="card">
+    <h2>Now Playing</h2>
+    <div id="title"></div>
+    <div class="row transport">
+      <button data-tr="prev">⏮ 前へ</button>
+      <button id="btnPlay">▶ 再生</button>
+      <button data-tr="next">次へ ⏭</button>
+    </div>
+    <div class="row"><span class="lbl">音量</span><input type="range" id="vol" min="0" max="100" value="0"><span class="val" id="volV"></span></div>
+  </section>
 
-<div class="sect">
-  <h2>モード</h2>
-  <div class="row">
-    <button id="btnSingle">通常モード</button>
-    <button id="btnMulti">マルチモード</button>
-  </div>
-  <div class="row" id="chips"></div>
-</div>
+  <section class="card">
+    <h2>Effect</h2>
+    <div class="seg">
+      <button id="btnSingle">通常モード</button>
+      <button id="btnMulti">マルチモード</button>
+    </div>
+    <div class="row" id="chips"></div>
+  </section>
 
-<div class="sect" id="singleBox">
-  <h2>エフェクト量</h2>
-  <div class="row" id="stdRow"><span class="lbl" id="stdLbl">量</span><input type="range" id="std" min="0" max="1000" value="0"><span class="val" id="stdV"></span></div>
-  <div class="row" id="filterRow" style="display:none"><span class="lbl">Filter</span><input type="range" id="filter" min="0" max="1000" value="500"><span class="val" id="filterV"></span></div>
-  <div class="row" id="revRow" style="display:none"><span class="lbl">Reverb MIX</span><input type="range" id="revmix" min="0" max="1000" value="0"><span class="val" id="revmixV"></span></div>
-  <div class="row" id="revRow2" style="display:none"><span class="lbl">Reverb DECAY</span><input type="range" id="revdecay" min="0" max="1000" value="600"><span class="val" id="revdecayV"></span></div>
-</div>
+  <section class="card" id="singleBox">
+    <h2>エフェクト量</h2>
+    <div class="row" id="stdRow"><span class="lbl" id="stdLbl">量</span><input type="range" id="std" min="0" max="1000" value="0"><span class="val" id="stdV"></span></div>
+    <div class="row" id="filterRow" style="display:none"><span class="lbl">Filter</span><input type="range" id="filter" min="0" max="1000" value="500"><span class="val" id="filterV"></span></div>
+    <div class="row" id="revRow" style="display:none"><span class="lbl">Reverb MIX</span><input type="range" id="revmix" min="0" max="1000" value="0"><span class="val" id="revmixV"></span></div>
+    <div class="row" id="revRow2" style="display:none"><span class="lbl">Reverb DECAY</span><input type="range" id="revdecay" min="0" max="1000" value="600"><span class="val" id="revdecayV"></span></div>
+  </section>
 
-<div class="sect" id="multiBox" style="display:none">
-  <h2>マルチモード (各エフェクトの量)</h2>
-  <div id="multiRows"></div>
-</div>
+  <section class="card" id="multiBox" style="display:none">
+    <h2>マルチモード（各エフェクトの量）</h2>
+    <div id="multiRows"></div>
+  </section>
 
-<div class="sect">
-  <h2>リセット / プリセット</h2>
-  <div class="row">
-    <button id="btnResetCur">選択中をリセット</button>
-    <button id="btnResetAll">全リセット</button>
-  </div>
-  <div id="presetRows"></div>
+  <section class="card">
+    <h2>Reset / Presets</h2>
+    <div class="row">
+      <button id="btnResetCur">選択中をリセット</button>
+      <button id="btnResetAll">全リセット</button>
+    </div>
+    <div id="presetRows"></div>
+  </section>
+
+  <footer>USB ケーブルで接続し、「接続」から COM ポートを選んでください（Chrome / Edge 専用）</footer>
 </div>
 
 <script>
@@ -102,7 +159,7 @@ document.querySelectorAll('[data-mi]').forEach(el => {
 // ---- プリセット行 ----
 for (let i = 0; i < 4; i++) {
   const row = document.createElement('div'); row.className = 'row';
-  row.innerHTML = '<span class="lbl" data-pn="' + i + '">プリセット' + (i + 1) + '</span>' +
+  row.innerHTML = '<span class="preset-name empty" data-pn="' + i + '">プリセット' + (i + 1) + '</span>' +
     '<button data-pl="' + i + '">読込</button><button data-ps="' + i + '">保存</button><button data-pd="' + i + '">削除</button>';
   $('presetRows').appendChild(row);
 }
@@ -138,18 +195,22 @@ async function readLoop() {
     finally { try { reader.releaseLock(); } catch (e) {} }
   }
 }
+function setConnectedUI(connected, label) {
+  $('btnConn').disabled = connected; $('btnDisc').disabled = !connected;
+  $('status').textContent = label;
+  $('statusPill').className = connected ? 'pill live' : 'pill';
+}
 $('btnConn').onclick = async () => {
   try {
     port = await navigator.serial.requestPort();
     await port.open({ baudRate: 115200 });
     writer = port.writable.getWriter();
     keepReading = true;
-    $('btnConn').disabled = true; $('btnDisc').disabled = false;
-    $('status').textContent = '接続中';
+    setConnectedUI(true, '接続中');
     readLoop();
     setTimeout(() => send('state'), 300);
   } catch (e) {
-    $('status').textContent = '接続に失敗しました';
+    setConnectedUI(false, '接続に失敗しました');
   }
 };
 $('btnDisc').onclick = async () => {
@@ -158,8 +219,7 @@ $('btnDisc').onclick = async () => {
   try { if (writer) { writer.releaseLock(); writer = null; } } catch (e) {}
   try { if (port) await port.close(); } catch (e) {}
   port = null;
-  $('btnConn').disabled = false; $('btnDisc').disabled = true;
-  $('status').textContent = '未接続';
+  setConnectedUI(false, '未接続');
 };
 
 // ---- 操作 ----
@@ -185,6 +245,7 @@ function setSlider(id, val) { const el = $(id); if (document.activeElement !== e
 function applyState(s) {
   st = s;
   $('status').textContent = s.bt ? '接続中 / Bluetooth接続済み' : '接続中 / Bluetooth未接続';
+  $('statusPill').className = 'pill live';
   $('title').textContent = s.title ? '♪ ' + s.title : '';
   $('btnPlay').textContent = s.playing ? '⏸ 一時停止' : '▶ 再生';
   const volumePercent = Math.round(s.volume * 100 / 127);
@@ -216,7 +277,9 @@ function applyState(s) {
     });
   }
   document.querySelectorAll('[data-pn]').forEach(el => {
-    el.textContent = s.presets[+el.dataset.pn] || '（空）';
+    const name = s.presets[+el.dataset.pn];
+    el.textContent = name || '（空）';
+    el.className = name ? 'preset-name' : 'preset-name empty';
   });
 }
 </script>
